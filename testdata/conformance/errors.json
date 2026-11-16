@@ -1,0 +1,101 @@
+{
+  "comment": "Error normalization shared by every BitMomo SDK. `body` is the raw response text (null means an empty body). Rules: code = body.error when it looks like a code (^[A-Z0-9_]{1,64}$), else body.code, else the status default; message = body.message, else a non-code body.error, else a plain-text or JSON-string body, else 'Request failed with status N'; retriable = body.retriable when it is a boolean, else true only for 408, 429, 502, 503 and 504.",
+  "cases": [
+    {
+      "name": "canonical-envelope",
+      "status": 422,
+      "body": "{\"error\":\"VALIDATION_ERROR\",\"message\":\"amount must be positive\",\"request_id\":\"0b6f3d2e-7a1c-4e59-8f20-3c4d5e6f7a81\",\"retriable\":false,\"timestamp\":\"2026-11-15T22:00:00Z\"}",
+      "expected": {"code": "VALIDATION_ERROR", "message": "amount must be positive", "request_id": "0b6f3d2e-7a1c-4e59-8f20-3c4d5e6f7a81", "retriable": false}
+    },
+    {
+      "name": "live-keys-disabled",
+      "status": 403,
+      "body": "{\"error\":\"LIVE_ENVIRONMENT_DISABLED\",\"message\":\"Live API keys are disabled on this environment\",\"retriable\":false}",
+      "expected": {"code": "LIVE_ENVIRONMENT_DISABLED", "message": "Live API keys are disabled on this environment", "request_id": null, "retriable": false}
+    },
+    {
+      "name": "unauthorized",
+      "status": 401,
+      "body": "{\"error\":\"UNAUTHORIZED\",\"message\":\"Invalid API key\",\"request_id\":\"5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d\"}",
+      "expected": {"code": "UNAUTHORIZED", "message": "Invalid API key", "request_id": "5a4b3c2d-1e0f-4a9b-8c7d-6e5f4a3b2c1d", "retriable": false}
+    },
+    {
+      "name": "empty-not-found",
+      "status": 404,
+      "body": null,
+      "expected": {"code": "NOT_FOUND", "message": "Request failed with status 404", "request_id": null, "retriable": false}
+    },
+    {
+      "name": "rate-limited-default-retriable",
+      "status": 429,
+      "body": "{\"error\":\"RATE_LIMIT\",\"message\":\"Too many requests\"}",
+      "expected": {"code": "RATE_LIMIT", "message": "Too many requests", "request_id": null, "retriable": true}
+    },
+    {
+      "name": "explicit-retriable-false-wins",
+      "status": 503,
+      "body": "{\"error\":\"SERVICE_UNAVAILABLE\",\"message\":\"Payments are paused\",\"retriable\":false}",
+      "expected": {"code": "SERVICE_UNAVAILABLE", "message": "Payments are paused", "request_id": null, "retriable": false}
+    },
+    {
+      "name": "non-boolean-retriable-ignored",
+      "status": 503,
+      "body": "{\"error\":\"MAINTENANCE\",\"retriable\":\"yes\"}",
+      "expected": {"code": "MAINTENANCE", "message": "Request failed with status 503", "request_id": null, "retriable": true}
+    },
+    {
+      "name": "plain-text-server-error",
+      "status": 500,
+      "body": "upstream exploded",
+      "expected": {"code": "INTERNAL_ERROR", "message": "upstream exploded", "request_id": null, "retriable": false}
+    },
+    {
+      "name": "html-bad-gateway",
+      "status": 502,
+      "body": "<html>bad gateway</html>",
+      "expected": {"code": "BAD_GATEWAY", "message": "<html>bad gateway</html>", "request_id": null, "retriable": true}
+    },
+    {
+      "name": "json-string-body",
+      "status": 504,
+      "body": "\"gateway timeout\"",
+      "expected": {"code": "GATEWAY_TIMEOUT", "message": "gateway timeout", "request_id": null, "retriable": true}
+    },
+    {
+      "name": "sentence-in-error-field",
+      "status": 400,
+      "body": "{\"error\":\"amount must be positive\"}",
+      "expected": {"code": "BAD_REQUEST", "message": "amount must be positive", "request_id": null, "retriable": false}
+    },
+    {
+      "name": "legacy-code-field",
+      "status": 400,
+      "body": "{\"code\":\"LEGACY_CODE\",\"message\":\"Old style error\"}",
+      "expected": {"code": "LEGACY_CODE", "message": "Old style error", "request_id": null, "retriable": false}
+    },
+    {
+      "name": "lowercase-error-is-not-a-code",
+      "status": 409,
+      "body": "{\"error\":\"duplicate_order\",\"message\":\"Order already has a payment\"}",
+      "expected": {"code": "CONFLICT", "message": "Order already has a payment", "request_id": null, "retriable": false}
+    },
+    {
+      "name": "unknown-client-status",
+      "status": 418,
+      "body": "{}",
+      "expected": {"code": "CLIENT_ERROR", "message": "Request failed with status 418", "request_id": null, "retriable": false}
+    },
+    {
+      "name": "request-timeout-status",
+      "status": 408,
+      "body": "{}",
+      "expected": {"code": "CLIENT_ERROR", "message": "Request failed with status 408", "request_id": null, "retriable": true}
+    },
+    {
+      "name": "unprocessable-default",
+      "status": 422,
+      "body": "[]",
+      "expected": {"code": "UNPROCESSABLE", "message": "Request failed with status 422", "request_id": null, "retriable": false}
+    }
+  ]
+}

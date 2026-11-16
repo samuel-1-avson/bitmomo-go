@@ -1,0 +1,618 @@
+{
+  "comment": "Request/response fixtures shared by every BitMomo SDK. Each SDK calls `operation` with `args`, checks the request it sent against `request`, and checks its parsed result against `expect` (dotted paths into the result serialized with wire field names; money stays a decimal string). `expect_error` lists the fields of the expected SDK error instead. check_fixtures.py validates every 200 body against the served OpenAPI contract.",
+  "operations": [
+    {
+      "name": "create-payment",
+      "operation": "create_payment",
+      "schema": "PaymentResponse",
+      "args": {
+        "amount": "150.00",
+        "crypto_type": "USDT_TRC20",
+        "description": "Order 1001",
+        "order_id": "order-1001",
+        "idempotency_key": "order-1001-create",
+        "metadata": {"cart": "c-77"}
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/gateway/payments",
+        "query": {},
+        "headers": {},
+        "json": {
+          "amount": "150.00",
+          "crypto_type": "USDT_TRC20",
+          "description": "Order 1001",
+          "order_id": "order-1001",
+          "idempotency_key": "order-1001-create",
+          "metadata": {"cart": "c-77"}
+        }
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+          "environment": "test",
+          "session_code": "BM7K2Q",
+          "status": "pending",
+          "amount_ghs": "150.00",
+          "crypto_type": "USDTTRC20",
+          "crypto_amount": "9.832104",
+          "locked_rate": "15.2562",
+          "deposit_address": "TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE",
+          "chain_type": "tron",
+          "qr_code_data": "tron:TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE?amount=9.832104",
+          "expires_at": "2026-11-15T23:15:00Z",
+          "expires_in_seconds": 900,
+          "merchant_id": "2f9e8d7c-6b5a-4c3d-9e2f-1a0b9c8d7e6f",
+          "created_at": "2026-11-15T23:00:00Z",
+          "network": "nile",
+          "quote_id": "c4d3e2f1-a0b9-48c7-96d5-e4f3a2b1c0d9",
+          "rate_locked_at": "2026-11-15T23:00:00Z",
+          "rate_expires_at": "2026-11-15T23:15:00Z",
+          "token_contract": "test-usdt-contract",
+          "token_decimals": 6
+        }
+      },
+      "expect": {
+        "id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+        "status": "pending",
+        "crypto_type": "USDTTRC20",
+        "amount_ghs": "150.00",
+        "crypto_amount": "9.832104",
+        "locked_rate": "15.2562",
+        "deposit_address": "TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE",
+        "expires_in_seconds": 900,
+        "token_contract": "test-usdt-contract",
+        "token_decimals": 6
+      }
+    },
+    {
+      "name": "get-payment",
+      "operation": "get_payment",
+      "schema": "GatewayPaymentDetail",
+      "args": {"payment_id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37"},
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/gateway/payments/8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+        "query": {},
+        "headers": {},
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+          "environment": "test",
+          "risk_status": "low",
+          "merchant_id": "2f9e8d7c-6b5a-4c3d-9e2f-1a0b9c8d7e6f",
+          "session_code": "BM7K2Q",
+          "amount_ghs": "150.00",
+          "fiat_currency": "GHS",
+          "crypto_type": "USDT_TRC20",
+          "crypto_amount": "9.832104",
+          "locked_rate": "15.2562",
+          "rate_locked_at": "2026-11-15T23:00:00Z",
+          "rate_expires_at": "2026-11-15T23:15:00Z",
+          "quote_id": "c4d3e2f1-a0b9-48c7-96d5-e4f3a2b1c0d9",
+          "deposit_address": "TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE",
+          "chain_type": "tron",
+          "network": "nile",
+          "qr_code_data": "tron:TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE?amount=9.832104",
+          "token_contract": "test-usdt-contract",
+          "token_decimals": 6,
+          "status": "completed",
+          "tx_hash": "a1b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90",
+          "confirmations_required": 19,
+          "confirmations_received": 21,
+          "description": "Order 1001",
+          "metadata": {"cart": "c-77"},
+          "created_at": "2026-11-15T23:00:00Z",
+          "updated_at": "2026-11-15T23:04:10Z",
+          "completed_at": "2026-11-15T23:04:10Z",
+          "expires_at": "2026-11-15T23:15:00Z",
+          "economics": {
+            "policy_version": "received-value-v1",
+            "invoice_ghs": "150.00",
+            "received_value_ghs": "150.000000000001",
+            "recognized_gross_ghs": "150.00",
+            "merchant_discount_ghs": "0",
+            "surplus_ghs": "0.000000000001",
+            "fee_ghs": "1.50",
+            "merchant_net_ghs": "148.50",
+            "discount_authority": null,
+            "approved_by": null,
+            "approval_reason": null
+          },
+          "pricing_terms": {
+            "policy_version": "received-value-v1",
+            "invoice_ghs": "150.00",
+            "locked_rate": "15.2562",
+            "fee_percent": "1.0",
+            "spread_bps": 50
+          },
+          "order_terms": {
+            "order_id": "order-1001",
+            "description": "Order 1001",
+            "redirect_url": null
+          },
+          "payout": {
+            "tone": "success",
+            "headline": "Paid out",
+            "detail": "GHS 148.50 sent to your mobile money wallet.",
+            "settlement_id": "e1d2c3b4-a596-4877-8695-a4b3c2d1e0f9",
+            "settlement_status": "completed",
+            "settlement_method": "momo"
+          }
+        }
+      },
+      "expect": {
+        "id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+        "status": "completed",
+        "amount_ghs": "150.00",
+        "confirmations_received": 21,
+        "metadata.cart": "c-77",
+        "economics.received_value_ghs": "150.000000000001",
+        "economics.surplus_ghs": "0.000000000001",
+        "economics.fee_ghs": "1.50",
+        "economics.merchant_net_ghs": "148.50",
+        "economics.approved_by": null,
+        "pricing_terms.fee_percent": "1.0",
+        "pricing_terms.spread_bps": 50,
+        "order_terms.order_id": "order-1001",
+        "order_terms.redirect_url": null,
+        "payout.headline": "Paid out",
+        "payout.settlement_method": "momo"
+      }
+    },
+    {
+      "name": "get-payment-status",
+      "operation": "get_payment_status",
+      "schema": null,
+      "args": {"payment_id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37"},
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/payments/8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37/status",
+        "query": {},
+        "headers": {},
+        "json": null
+      },
+      "response": {"status": 200, "body": "confirmed"},
+      "expect": {"": "confirmed"}
+    },
+    {
+      "name": "get-payment-status-unknown-value",
+      "operation": "get_payment_status",
+      "schema": null,
+      "args": {"payment_id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37"},
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/payments/8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37/status",
+        "query": {},
+        "headers": {},
+        "json": null
+      },
+      "response": {"status": 200, "body": "teleported"},
+      "expect_error": {"status": 500, "code": "INTERNAL_ERROR", "retriable": false}
+    },
+    {
+      "name": "list-payments",
+      "operation": "list_payments",
+      "schema": "GatewayPaymentList",
+      "args": {"page": 2, "limit": 10, "status": "completed"},
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/gateway/payments",
+        "query": {"page": "2", "limit": "10", "status_filter": "completed"},
+        "headers": {},
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "payments": [
+            {
+              "id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+              "environment": "test",
+              "recognized_amount_fiat": "150.00",
+              "merchant_id": "2f9e8d7c-6b5a-4c3d-9e2f-1a0b9c8d7e6f",
+              "amount_fiat": "150.00",
+              "currency": "GHS",
+              "crypto_amount": "9.832104",
+              "crypto_type": "USDT_TRC20",
+              "deposit_address": "TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE",
+              "rate_locked": "15.2562",
+              "status": "completed",
+              "created_at": "2026-11-15T23:00:00Z"
+            },
+            {
+              "id": "1b2c3d4e-5f60-4718-9a2b-3c4d5e6f7a8b",
+              "environment": "test",
+              "recognized_amount_fiat": null,
+              "merchant_id": "2f9e8d7c-6b5a-4c3d-9e2f-1a0b9c8d7e6f",
+              "amount_fiat": "20.5",
+              "currency": "GHS",
+              "crypto_amount": "1.343715",
+              "crypto_type": "USDT_TRC20",
+              "deposit_address": "TJRyWwFs9wTFGZg3JbrVriFbNfCug5tDeC",
+              "rate_locked": "15.2562",
+              "status": "completed",
+              "created_at": "2026-11-15T21:12:44Z"
+            }
+          ],
+          "total": 12,
+          "page": 2,
+          "limit": 10,
+          "total_pages": 2
+        }
+      },
+      "expect": {
+        "total": 12,
+        "page": 2,
+        "limit": 10,
+        "total_pages": 2,
+        "payments.0.recognized_amount_fiat": "150.00",
+        "payments.1.recognized_amount_fiat": null,
+        "payments.1.amount_fiat": "20.5",
+        "payments.1.status": "completed"
+      }
+    },
+    {
+      "name": "request-payout",
+      "operation": "request_payout",
+      "schema": "GatewayPayoutResponse",
+      "args": {"amount": "250.00", "idempotency_key": "payout-2026-11-15-001", "settlement_method": "momo"},
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/gateway/payouts",
+        "query": {},
+        "headers": {"Idempotency-Key": "payout-2026-11-15-001"},
+        "json": {"amount": "250.00", "settlement_method": "momo"}
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "status": "pending",
+          "settlement_method": "momo",
+          "message": "Payout accepted",
+          "replayed": false,
+          "id": "7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918",
+          "amount": "250.00",
+          "currency": "GHS",
+          "created_at": "2026-11-15T23:10:00Z"
+        }
+      },
+      "expect": {
+        "status": "pending",
+        "replayed": false,
+        "id": "7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918",
+        "amount": "250.00",
+        "currency": "GHS"
+      }
+    },
+    {
+      "name": "get-rates",
+      "operation": "get_rates",
+      "schema": null,
+      "args": {},
+      "request": {"method": "GET", "path": "/api/v1/rates", "query": {}, "headers": {}, "json": null},
+      "response": {
+        "status": 200,
+        "body": {
+          "ASSETS": {
+            "USDT_TRC20": {"GHS": "15.2562", "USD": 1},
+            "BTC": {"GHS": "1123456.78", "EUR": 0.92}
+          }
+        }
+      },
+      "expect": {
+        "0.crypto_type": "BTC",
+        "0.fiat_currency": "EUR",
+        "0.rate": "0.92",
+        "1.crypto_type": "BTC",
+        "1.fiat_currency": "GHS",
+        "1.rate": "1123456.78",
+        "2.crypto_type": "USDT_TRC20",
+        "2.fiat_currency": "GHS",
+        "2.rate": "15.2562",
+        "3.fiat_currency": "USD",
+        "3.rate": "1"
+      }
+    },
+    {
+      "name": "get-balances",
+      "operation": "get_balances",
+      "schema": "GatewayBalances",
+      "args": {},
+      "request": {"method": "GET", "path": "/api/v1/gateway/balances", "query": {}, "headers": {}, "json": null},
+      "response": {
+        "status": 200,
+        "body": {
+          "merchant_id": "2f9e8d7c-6b5a-4c3d-9e2f-1a0b9c8d7e6f",
+          "environment": "test",
+          "ghs_available": 148.5,
+          "ghs_available_exact": "148.50",
+          "ghs_cleared": 148.5,
+          "ghs_cleared_exact": "148.50",
+          "ghs_reserved": 0,
+          "ghs_reserved_exact": "0",
+          "usdt_treasury": 9.832104,
+          "usdt_treasury_exact": "9.832104",
+          "usdt_available": 9.832104,
+          "usdt_available_exact": "9.832104",
+          "usdt_cleared": 9.832104,
+          "usdt_cleared_exact": "9.832104",
+          "usdt_reserved": 0,
+          "usdt_reserved_exact": "0",
+          "settlement_preference": "ghs",
+          "currencies": {"GHS": "148.50", "USDT": "9.832104"},
+          "asset_balances": [
+            {"currency": "USDT_TRC20", "cleared": "9.832104", "reserved": "0", "available": "9.832104"}
+          ],
+          "unallocated_buckets": {
+            "dust": [{"asset": "USDT_TRC20", "count": 2, "total_amount_smallest": "1700"}],
+            "excess": []
+          }
+        }
+      },
+      "expect": {
+        "environment": "test",
+        "ghs_available_exact": "148.50",
+        "usdt_treasury_exact": "9.832104",
+        "settlement_preference": "ghs",
+        "currencies.GHS": "148.50",
+        "asset_balances.0.available": "9.832104",
+        "unallocated_buckets.dust.0.count": 2,
+        "unallocated_buckets.dust.0.total_amount_smallest": "1700"
+      }
+    },
+    {
+      "name": "get-webhook-config",
+      "operation": "get_webhook_config",
+      "schema": "GatewayWebhookConfig",
+      "args": {},
+      "request": {"method": "GET", "path": "/api/v1/gateway/webhooks/config", "query": {}, "headers": {}, "json": null},
+      "response": {
+        "status": 200,
+        "body": {
+          "url": "https://shop.example.com/bitmomo/webhooks",
+          "events": ["payment.confirmed", "payment.completed"],
+          "enabled": true,
+          "secret": null,
+          "secret_version": 2,
+          "webhooks": [
+            {
+              "id": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+              "url": "https://shop.example.com/bitmomo/webhooks",
+              "events": ["payment.confirmed", "payment.completed"],
+              "enabled": true,
+              "secret_version": 2,
+              "sequence": 41
+            }
+          ]
+        }
+      },
+      "expect": {
+        "url": "https://shop.example.com/bitmomo/webhooks",
+        "events.1": "payment.completed",
+        "enabled": true,
+        "secret": null,
+        "secret_version": 2,
+        "webhooks.0.sequence": 41
+      }
+    },
+    {
+      "name": "update-webhook-config",
+      "operation": "update_webhook_config",
+      "schema": "GatewayWebhookConfig",
+      "args": {"url": "https://shop.example.com/bitmomo/webhooks", "events": ["payment.confirmed"], "is_active": true},
+      "request": {
+        "method": "PUT",
+        "path": "/api/v1/gateway/webhooks/config",
+        "query": {},
+        "headers": {},
+        "json": {"url": "https://shop.example.com/bitmomo/webhooks", "events": ["payment.confirmed"], "is_active": true}
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "url": "https://shop.example.com/bitmomo/webhooks",
+          "events": ["payment.confirmed"],
+          "enabled": true,
+          "secret": "test-secret-shown-once-on-setup",
+          "secret_version": 1,
+          "message": "Webhook configured. Store the secret now; it is shown once."
+        }
+      },
+      "expect": {
+        "events.0": "payment.confirmed",
+        "secret": "test-secret-shown-once-on-setup",
+        "secret_version": 1,
+        "message": "Webhook configured. Store the secret now; it is shown once."
+      }
+    },
+    {
+      "name": "rotate-webhook-secret",
+      "operation": "rotate_webhook_secret",
+      "schema": "GatewayWebhookRotation",
+      "args": {},
+      "request": {"method": "POST", "path": "/api/v1/gateway/webhooks/config/rotate", "query": {}, "headers": {}, "json": null},
+      "response": {
+        "status": 200,
+        "body": {
+          "message": "Webhook secret rotated",
+          "webhook_id": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+          "secret": "test-secret-after-rotation",
+          "secret_version": 3,
+          "previous_secret_grace_hours": 24
+        }
+      },
+      "expect": {
+        "webhook_id": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+        "secret_version": 3,
+        "previous_secret_grace_hours": 24
+      }
+    },
+    {
+      "name": "delete-webhook-config",
+      "operation": "delete_webhook_config",
+      "schema": "GatewayMessage",
+      "args": {},
+      "request": {"method": "DELETE", "path": "/api/v1/gateway/webhooks/config", "query": {}, "headers": {}, "json": null},
+      "response": {"status": 200, "body": {"message": "Webhook configuration deleted"}},
+      "expect": {}
+    },
+    {
+      "name": "create-payment-link",
+      "operation": "create_payment_link",
+      "schema": "GatewayPaymentLink",
+      "args": {"name": "Jollof combo", "slug": "jollof-combo", "preset_amount_ghs": 50, "allowed_cryptos": ["USDT_TRC20", "BASE_USDC"]},
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/gateway/payment-links",
+        "query": {},
+        "headers": {},
+        "json": {"name": "Jollof combo", "slug": "jollof-combo", "preset_amount_ghs": 50, "allowed_cryptos": ["USDT_TRC20", "BASE_USDC"]}
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "5c4b3a29-1807-4f6e-9d5c-4b3a29180f7e",
+          "merchant_id": "2f9e8d7c-6b5a-4c3d-9e2f-1a0b9c8d7e6f",
+          "name": "Jollof combo",
+          "slug": "jollof-combo",
+          "preset_amount_ghs": 50,
+          "preset_crypto_type": null,
+          "allowed_cryptos": ["USDT_TRC20", "BASE_USDC"],
+          "description": null,
+          "note_for_customer": null,
+          "is_active": true,
+          "link_views": 0,
+          "link_payments": 0,
+          "total_amount_received": 0,
+          "statistics_scope": "test",
+          "last_payment_at": null,
+          "created_at": "2026-11-15T23:20:00Z",
+          "updated_at": "2026-11-15T23:20:00Z"
+        }
+      },
+      "expect": {
+        "id": "5c4b3a29-1807-4f6e-9d5c-4b3a29180f7e",
+        "slug": "jollof-combo",
+        "preset_amount_ghs": 50,
+        "allowed_cryptos.1": "BASE_USDC",
+        "is_active": true,
+        "last_payment_at": null
+      }
+    },
+    {
+      "name": "list-payment-links",
+      "operation": "list_payment_links",
+      "schema": "GatewayPaymentLinks",
+      "args": {},
+      "request": {"method": "GET", "path": "/api/v1/gateway/payment-links", "query": {}, "headers": {}, "json": null},
+      "response": {
+        "status": 200,
+        "body": {
+          "payment_links": [
+            {
+              "id": "5c4b3a29-1807-4f6e-9d5c-4b3a29180f7e",
+              "merchant_id": "2f9e8d7c-6b5a-4c3d-9e2f-1a0b9c8d7e6f",
+              "name": "Jollof combo",
+              "slug": "jollof-combo",
+              "preset_amount_ghs": 50,
+              "allowed_cryptos": ["USDT_TRC20", "BASE_USDC"],
+              "is_active": true,
+              "link_views": 14,
+              "link_payments": 3,
+              "total_amount_received": 150,
+              "statistics_scope": "test",
+              "last_payment_at": "2026-11-15T23:40:00Z",
+              "created_at": "2026-11-15T23:20:00Z",
+              "updated_at": "2026-11-15T23:40:00Z"
+            }
+          ],
+          "total": 1
+        }
+      },
+      "expect": {
+        "0.name": "Jollof combo",
+        "0.link_views": 14,
+        "0.link_payments": 3,
+        "0.total_amount_received": 150,
+        "0.description": null
+      }
+    },
+    {
+      "name": "get-payment-link",
+      "operation": "get_payment_link",
+      "schema": "GatewayPaymentLink",
+      "args": {"link_id": "5c4b3a29-1807-4f6e-9d5c-4b3a29180f7e"},
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/gateway/payment-links/5c4b3a29-1807-4f6e-9d5c-4b3a29180f7e",
+        "query": {},
+        "headers": {},
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "5c4b3a29-1807-4f6e-9d5c-4b3a29180f7e",
+          "merchant_id": "2f9e8d7c-6b5a-4c3d-9e2f-1a0b9c8d7e6f",
+          "name": "Jollof combo",
+          "slug": null,
+          "preset_amount_ghs": null,
+          "preset_crypto_type": "USDT_TRC20",
+          "allowed_cryptos": [],
+          "description": "Any amount",
+          "note_for_customer": "Thanks for eating with us",
+          "is_active": false,
+          "link_views": 2,
+          "link_payments": 0,
+          "total_amount_received": null,
+          "created_at": "2026-11-15T23:20:00Z",
+          "updated_at": "2026-11-15T23:30:00Z"
+        }
+      },
+      "expect": {
+        "slug": null,
+        "preset_amount_ghs": null,
+        "preset_crypto_type": "USDT_TRC20",
+        "is_active": false,
+        "note_for_customer": "Thanks for eating with us",
+        "total_amount_received": null
+      }
+    },
+    {
+      "name": "money-field-not-a-decimal",
+      "operation": "get_payment",
+      "schema": null,
+      "args": {"payment_id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37"},
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/gateway/payments/8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+        "query": {},
+        "headers": {},
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+          "environment": "test",
+          "merchant_id": "2f9e8d7c-6b5a-4c3d-9e2f-1a0b9c8d7e6f",
+          "session_code": "BM7K2Q",
+          "amount_ghs": "150,00",
+          "crypto_amount": "9.832104",
+          "locked_rate": "15.2562",
+          "status": "pending",
+          "economics": null,
+          "pricing_terms": null,
+          "order_terms": null,
+          "payout": null
+        }
+      },
+      "expect_error": {"status": 0, "code": "SCHEMA_ERROR", "retriable": false}
+    }
+  ]
+}
