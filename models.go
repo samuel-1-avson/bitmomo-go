@@ -277,6 +277,25 @@ type PaymentSummary struct {
 
 	// RecognizedAmountFiat is the sale credited before fees; nil until the payment has an outcome.
 	RecognizedAmountFiat *Decimal `json:"recognized_amount_fiat"`
+
+	// UpdatedAt is when the payment last changed. Nil only from an API older than this SDK.
+	UpdatedAt *string `json:"updated_at"`
+}
+
+func validateSummaries(model string, payments []PaymentSummary) error {
+	for i := range payments {
+		p := &payments[i]
+		r := required{model: fmt.Sprintf("%s.payments[%d]", model, i)}
+		r.str("id", p.ID)
+		r.str("status", string(p.Status))
+		r.dec("amount_fiat", p.AmountFiat)
+		r.dec("crypto_amount", p.CryptoAmount)
+		r.dec("rate_locked", p.RateLocked)
+		if err := r.err(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // PaymentList is a page of payments, newest first.
@@ -286,18 +305,89 @@ type PaymentList struct {
 	Page       int              `json:"page"`
 	Limit      int              `json:"limit"`
 	TotalPages int              `json:"total_pages"`
+
+	// HasMore is nil only from an API older than this SDK.
+	HasMore *bool `json:"has_more"`
+	// NextCursor goes in ListPaymentsParams.Cursor for the next page. Nil on the last page.
+	NextCursor *string `json:"next_cursor"`
 }
 
-func (l *PaymentList) validate() error {
-	for i := range l.Payments {
-		p := &l.Payments[i]
-		r := required{model: fmt.Sprintf("PaymentList.payments[%d]", i)}
-		r.str("id", p.ID)
-		r.str("status", string(p.Status))
-		r.dec("amount_fiat", p.AmountFiat)
-		r.dec("crypto_amount", p.CryptoAmount)
-		r.dec("rate_locked", p.RateLocked)
-		if err := r.err(); err != nil {
+func (l *PaymentList) validate() error { return validateSummaries("PaymentList", l.Payments) }
+
+// PaymentChanges is one page of the payment change feed, oldest change first.
+// Apply every row as the payment's current state. Save NextCursor in the same
+// transaction and continue from it, now or after an outage.
+type PaymentChanges struct {
+	Payments   []PaymentSummary `json:"payments"`
+	HasMore    bool             `json:"has_more"`
+	NextCursor string           `json:"next_cursor"`
+
+	// CompleteUntil: changes up to this time are in the feed. Newer ones appear within two minutes.
+	CompleteUntil string `json:"complete_until"`
+}
+
+func (c *PaymentChanges) validate() error {
+	r := required{model: "PaymentChanges"}
+	r.str("next_cursor", c.NextCursor)
+	r.str("complete_until", c.CompleteUntil)
+	if err := r.err(); err != nil {
+		return err
+	}
+	return validateSummaries("PaymentChanges", c.Payments)
+}
+
+// CancelledPayment is returned by CancelPayment.
+type CancelledPayment struct {
+	ID          string        `json:"id"`
+	Environment string        `json:"environment"`
+	Status      PaymentStatus `json:"status"`
+	UpdatedAt   string        `json:"updated_at"`
+}
+
+func (p *CancelledPayment) validate() error {
+	r := required{model: "CancelledPayment"}
+	r.str("id", p.ID)
+	r.str("status", string(p.Status))
+	return r.err()
+}
+
+// RefundRequest is a refund you asked for. A person at BitMomo decides it.
+type RefundRequest struct {
+	ID        string  `json:"id"`
+	PaymentID string  `json:"payment_id"`
+	Amount    Decimal `json:"amount"`
+	Currency  string  `json:"currency"`
+	// Destination is the address that sent the payment. It cannot be chosen.
+	Destination string `json:"destination"`
+	Reason      string `json:"reason"`
+	// Status is "requested" until a decision and "rejected" if refused. After
+	// approval it follows the refund: "pending", "processing", "included",
+	// "completed", "failed" or "reverted".
+	Status string `json:"status"`
+	// Simulated is true when no chain transaction is made.
+	Simulated bool    `json:"simulated"`
+	CreatedAt string  `json:"created_at"`
+	TxHash    *string `json:"tx_hash"`
+	DecidedAt *string `json:"decided_at"`
+}
+
+func (q *RefundRequest) validate() error {
+	r := required{model: "RefundRequest"}
+	r.str("id", q.ID)
+	r.str("payment_id", q.PaymentID)
+	r.dec("amount", q.Amount)
+	r.str("destination", q.Destination)
+	r.str("status", q.Status)
+	return r.err()
+}
+
+type refundRequests struct {
+	RefundRequests []RefundRequest `json:"refund_requests"`
+}
+
+func (l *refundRequests) validate() error {
+	for i := range l.RefundRequests {
+		if err := l.RefundRequests[i].validate(); err != nil {
 			return err
 		}
 	}
@@ -324,6 +414,66 @@ func (p *PayoutResponse) validate() error {
 	r.str("status", p.Status)
 	r.str("settlement_method", p.SettlementMethod)
 	return r.err()
+}
+
+// Payout is one payout. A hybrid payout has no amounts of its own: its parts
+// are in Legs.
+type Payout struct {
+	ID string `json:"id"`
+	// Status is "pending", "processing", "needs_review", "completed", "failed" or "reversed".
+	Status string `json:"status"`
+	// Simulated is true when the payout simulator handled it.
+	Simulated bool `json:"simulated"`
+	// Origin is "manual" for a payout you requested and "auto" for one made from a completed payment.
+	Origin           string   `json:"origin"`
+	CreatedAt        string   `json:"created_at"`
+	UpdatedAt        string   `json:"updated_at"`
+	Amount           *Decimal `json:"amount"`
+	Fee              *Decimal `json:"fee"`
+	NetAmount        *Decimal `json:"net_amount"`
+	Currency         *string  `json:"currency"`
+	SettlementMethod *string  `json:"settlement_method"`
+	PaymentID        *string  `json:"payment_id"`
+	FillID           *string  `json:"fill_id"`
+	TxHash           *string  `json:"tx_hash"`
+	CryptoType       *string  `json:"crypto_type"`
+	// HoldReasonCode says why it is not paid yet. New codes can be added; treat an unknown one as waiting.
+	HoldReasonCode *string  `json:"hold_reason_code"`
+	HoldReason     *string  `json:"hold_reason"`
+	CompletedAt    *string  `json:"completed_at"`
+	Legs           []Payout `json:"legs"`
+}
+
+func (p *Payout) validate() error {
+	r := required{model: "Payout"}
+	r.str("id", p.ID)
+	r.str("status", p.Status)
+	r.str("created_at", p.CreatedAt)
+	if err := r.err(); err != nil {
+		return err
+	}
+	for i := range p.Legs {
+		if err := p.Legs[i].validate(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// PayoutList is a page of payouts, newest first. NextCursor is nil on the last page.
+type PayoutList struct {
+	Payouts    []Payout `json:"payouts"`
+	HasMore    bool     `json:"has_more"`
+	NextCursor *string  `json:"next_cursor"`
+}
+
+func (l *PayoutList) validate() error {
+	for i := range l.Payouts {
+		if err := l.Payouts[i].validate(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // ExchangeRate is one crypto-to-fiat rate from GetRates.
@@ -441,6 +591,52 @@ func (s *RotatedWebhookSecret) validate() error {
 	r.str("webhook_id", s.WebhookID)
 	r.str("secret", s.Secret)
 	return r.err()
+}
+
+// WebhookDelivery is one webhook delivery. ID is the delivery id your endpoint
+// received; it stays the same for every retry and replay.
+type WebhookDelivery struct {
+	ID        string `json:"id"`
+	WebhookID string `json:"webhook_id"`
+	Event     string `json:"event"`
+	// Status is "pending", "retrying", "delivered" or "failed".
+	Status     string  `json:"status"`
+	Attempts   int     `json:"attempts"`
+	Replayable bool    `json:"replayable"`
+	CreatedAt  string  `json:"created_at"`
+	UpdatedAt  string  `json:"updated_at"`
+	PaymentID  *string `json:"payment_id"`
+	// ResponseCode is the HTTP status of the last attempt; nil when there was no answer.
+	ResponseCode  *int    `json:"response_code"`
+	FailureReason *string `json:"failure_reason"`
+	NextAttemptAt *string `json:"next_attempt_at"`
+	DeliveredAt   *string `json:"delivered_at"`
+	FailedAt      *string `json:"failed_at"`
+}
+
+func (d *WebhookDelivery) validate() error {
+	r := required{model: "WebhookDelivery"}
+	r.str("id", d.ID)
+	r.str("webhook_id", d.WebhookID)
+	r.str("event", d.Event)
+	r.str("status", d.Status)
+	return r.err()
+}
+
+// WebhookDeliveryList is a page of deliveries, newest first. NextCursor is nil on the last page.
+type WebhookDeliveryList struct {
+	Deliveries []WebhookDelivery `json:"deliveries"`
+	HasMore    bool              `json:"has_more"`
+	NextCursor *string           `json:"next_cursor"`
+}
+
+func (l *WebhookDeliveryList) validate() error {
+	for i := range l.Deliveries {
+		if err := l.Deliveries[i].validate(); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 // PaymentLink is a reusable link customers can pay through.

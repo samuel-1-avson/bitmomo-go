@@ -59,7 +59,11 @@ func ExampleVerifyWebhookEvent() {
 			PaymentID string `json:"payment_id"`
 			Status    string `json:"status"`
 		}
-		_ = json.Unmarshal(body, &event)
+		if err := json.Unmarshal(body, &event); err != nil {
+			dedupe.Forget(env.DeliveryID) // your work failed: let the retry through
+			http.Error(w, "not processed", http.StatusInternalServerError)
+			return
+		}
 		fmt.Println(event.Event, event.PaymentID, event.Status)
 		w.WriteHeader(http.StatusOK)
 	})

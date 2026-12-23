@@ -1,5 +1,5 @@
 {
-  "comment": "Request/response fixtures shared by every BitMomo SDK. Each SDK calls `operation` with `args`, checks the request it sent against `request`, and checks its parsed result against `expect` (dotted paths into the result serialized with wire field names; money stays a decimal string). `expect_error` lists the fields of the expected SDK error instead. check_fixtures.py validates every 200 body against the served OpenAPI contract.",
+  "comment": "Request/response fixtures shared by every BitMomo SDK. Each SDK calls `operation` with `args`, checks the request it sent against `request`, and checks its parsed result against `expect` (dotted paths into the result serialized with wire field names; money stays a decimal string). `expect_error` lists the fields of the expected SDK error instead. check_fixtures.py validates the request and response contracts.",
   "operations": [
     {
       "name": "create-payment",
@@ -17,13 +17,12 @@
         "method": "POST",
         "path": "/api/v1/gateway/payments",
         "query": {},
-        "headers": {},
+        "headers": {"Idempotency-Key": "order-1001-create"},
         "json": {
           "amount": "150.00",
           "crypto_type": "USDT_TRC20",
           "description": "Order 1001",
           "order_id": "order-1001",
-          "idempotency_key": "order-1001-create",
           "metadata": {"cart": "c-77"}
         }
       },
@@ -222,7 +221,8 @@
               "deposit_address": "TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE",
               "rate_locked": "15.2562",
               "status": "completed",
-              "created_at": "2026-11-15T23:00:00Z"
+              "created_at": "2026-11-15T23:00:00Z",
+              "updated_at": "2026-11-15T23:04:10.512345Z"
             },
             {
               "id": "1b2c3d4e-5f60-4718-9a2b-3c4d5e6f7a8b",
@@ -236,13 +236,16 @@
               "deposit_address": "TJRyWwFs9wTFGZg3JbrVriFbNfCug5tDeC",
               "rate_locked": "15.2562",
               "status": "completed",
-              "created_at": "2026-11-15T21:12:44Z"
+              "created_at": "2026-11-15T21:12:44Z",
+              "updated_at": "2026-11-15T21:20:00Z"
             }
           ],
           "total": 12,
           "page": 2,
           "limit": 10,
-          "total_pages": 2
+          "total_pages": 2,
+          "has_more": false,
+          "next_cursor": null
         }
       },
       "expect": {
@@ -250,6 +253,8 @@
         "page": 2,
         "limit": 10,
         "total_pages": 2,
+        "has_more": false,
+        "next_cursor": null,
         "payments.0.recognized_amount_fiat": "150.00",
         "payments.1.recognized_amount_fiat": null,
         "payments.1.amount_fiat": "20.5",
@@ -582,6 +587,665 @@
         "note_for_customer": "Thanks for eating with us",
         "total_amount_received": null
       }
+    },
+    {
+      "name": "list-payments-by-cursor",
+      "operation": "list_payments",
+      "schema": "GatewayPaymentList",
+      "args": {"limit": 1, "cursor": "MXwyMDI2LTExLTE1VDIzOjAwOjAwWnw4ZDBi", "status": "completed"},
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/gateway/payments",
+        "query": {"limit": "1", "cursor": "MXwyMDI2LTExLTE1VDIzOjAwOjAwWnw4ZDBi", "status_filter": "completed"},
+        "headers": {},
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "payments": [
+            {
+              "id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+              "environment": "test",
+              "recognized_amount_fiat": "150.00",
+              "merchant_id": "2f9e8d7c-6b5a-4c3d-9e2f-1a0b9c8d7e6f",
+              "amount_fiat": "150.00",
+              "currency": "GHS",
+              "crypto_amount": "9.832104",
+              "crypto_type": "USDT_TRC20",
+              "deposit_address": "TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE",
+              "rate_locked": "15.2562",
+              "status": "completed",
+              "created_at": "2026-11-15T23:00:00Z",
+              "updated_at": "2026-11-15T23:04:10.512345Z"
+            }
+          ],
+          "total": 12,
+          "page": 2,
+          "limit": 1,
+          "total_pages": 12,
+          "has_more": true,
+          "next_cursor": "MXwyMDI2LTExLTE1VDIzOjAwOjAwWnw4ZDBiNg"
+        }
+      },
+      "expect": {
+        "has_more": true,
+        "next_cursor": "MXwyMDI2LTExLTE1VDIzOjAwOjAwWnw4ZDBiNg",
+        "total": 12,
+        "payments.0.updated_at": "2026-11-15T23:04:10.512345Z"
+      }
+    },
+    {
+      "name": "list-payment-changes-since",
+      "operation": "list_payment_changes",
+      "schema": "GatewayPaymentChanges",
+      "args": {"limit": 100, "since": "2026-11-15T00:00:00Z"},
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/gateway/payment-changes",
+        "query": {"limit": "100", "since": "2026-11-15T00:00:00Z"},
+        "headers": {},
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "payments": [
+            {
+              "id": "1b2c3d4e-5f60-4718-9a2b-3c4d5e6f7a8b",
+              "environment": "test",
+              "recognized_amount_fiat": null,
+              "merchant_id": "2f9e8d7c-6b5a-4c3d-9e2f-1a0b9c8d7e6f",
+              "amount_fiat": "150.00",
+              "currency": "GHS",
+              "crypto_amount": "9.832104",
+              "crypto_type": "USDT_TRC20",
+              "deposit_address": "TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE",
+              "rate_locked": "15.2562",
+              "status": "expired",
+              "created_at": "2026-11-14T10:00:00Z",
+              "updated_at": "2026-11-15T10:15:03Z"
+            },
+            {
+              "id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+              "environment": "test",
+              "recognized_amount_fiat": "149.99",
+              "merchant_id": "2f9e8d7c-6b5a-4c3d-9e2f-1a0b9c8d7e6f",
+              "amount_fiat": "150.00",
+              "currency": "GHS",
+              "crypto_amount": "9.832104",
+              "crypto_type": "USDT_TRC20",
+              "deposit_address": "TQn9Y2khEsLJW1ChVWFMSMeRDow5KcbLSE",
+              "rate_locked": "15.2562",
+              "status": "completed",
+              "created_at": "2026-11-13T09:00:00Z",
+              "updated_at": "2026-11-15T23:04:10.512345Z"
+            }
+          ],
+          "has_more": false,
+          "next_cursor": "MXwyMDI2LTExLTE1VDIzOjAwOjAwWnw4ZDBi",
+          "complete_until": "2026-11-15T23:58:00.000001Z"
+        }
+      },
+      "expect": {
+        "has_more": false,
+        "next_cursor": "MXwyMDI2LTExLTE1VDIzOjAwOjAwWnw4ZDBi",
+        "complete_until": "2026-11-15T23:58:00.000001Z",
+        "payments.0.status": "expired",
+        "payments.0.recognized_amount_fiat": null,
+        "payments.1.recognized_amount_fiat": "149.99",
+        "payments.1.updated_at": "2026-11-15T23:04:10.512345Z"
+      }
+    },
+    {
+      "name": "list-payment-changes-empty-page",
+      "operation": "list_payment_changes",
+      "schema": "GatewayPaymentChanges",
+      "args": {"cursor": "MXwyMDI2LTExLTE1VDIzOjAwOjAwWnw4ZDBi"},
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/gateway/payment-changes",
+        "query": {"cursor": "MXwyMDI2LTExLTE1VDIzOjAwOjAwWnw4ZDBi"},
+        "headers": {},
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "payments": [],
+          "has_more": false,
+          "next_cursor": "MXwyMDI2LTExLTE1VDIzOjAwOjAwWnw4ZDBi",
+          "complete_until": "2026-11-16T00:58:00Z"
+        }
+      },
+      "expect": {"payments": [], "has_more": false, "next_cursor": "MXwyMDI2LTExLTE1VDIzOjAwOjAwWnw4ZDBi"}
+    },
+    {
+      "name": "cancel-payment",
+      "operation": "cancel_payment",
+      "schema": "GatewayPaymentCancellation",
+      "args": {"payment_id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37"},
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/gateway/payments/8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37/cancel",
+        "query": {},
+        "headers": {},
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+          "environment": "test",
+          "status": "cancelled",
+          "updated_at": "2026-11-15T23:01:00Z"
+        }
+      },
+      "expect": {
+        "id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+        "status": "cancelled",
+        "updated_at": "2026-11-15T23:01:00Z"
+      }
+    },
+    {
+      "name": "request-refund",
+      "operation": "request_refund",
+      "schema": "GatewayRefundRequest",
+      "args": {
+        "payment_id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+        "amount": "2.50",
+        "reason": "Customer returned one item",
+        "idempotency_key": "refund-order-1001"
+      },
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/gateway/payments/8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37/refund-requests",
+        "query": {},
+        "headers": {"Idempotency-Key": "refund-order-1001"},
+        "json": {"amount": "2.50", "reason": "Customer returned one item"}
+      },
+      "response": {
+        "status": 201,
+        "body": {
+          "id": "3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a7b",
+          "payment_id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+          "amount": "2.500000",
+          "currency": "USDT",
+          "destination": "TJRyWwFs9wTFGZg3JbrVriFbNfCug5tDeC",
+          "reason": "Customer returned one item",
+          "status": "requested",
+          "simulated": false,
+          "tx_hash": null,
+          "created_at": "2026-11-16T09:00:00Z",
+          "decided_at": null
+        }
+      },
+      "expect": {
+        "id": "3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a7b",
+        "status": "requested",
+        "amount": "2.500000",
+        "currency": "USDT",
+        "simulated": false,
+        "tx_hash": null,
+        "decided_at": null
+      }
+    },
+    {
+      "name": "list-refund-requests",
+      "operation": "list_refund_requests",
+      "schema": "GatewayRefundRequestList",
+      "args": {"payment_id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37"},
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/gateway/payments/8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37/refund-requests",
+        "query": {},
+        "headers": {},
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "payment_id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+          "refund_requests": [
+            {
+              "id": "3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a7b",
+              "payment_id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+              "amount": "2.500000",
+              "currency": "USDT",
+              "destination": "TJRyWwFs9wTFGZg3JbrVriFbNfCug5tDeC",
+              "reason": "Customer returned one item",
+              "status": "requested",
+              "simulated": false,
+              "tx_hash": null,
+              "created_at": "2026-11-16T09:00:00Z",
+              "decided_at": null
+            }
+          ]
+        }
+      },
+      "expect": {"0.id": "3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a7b", "0.status": "requested", "0.amount": "2.500000"}
+    },
+    {
+      "name": "get-refund-request",
+      "operation": "get_refund_request",
+      "schema": "GatewayRefundRequest",
+      "args": {"refund_request_id": "3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a7b"},
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/gateway/refund-requests/3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a7b",
+        "query": {},
+        "headers": {},
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "3e4f5a6b-7c8d-4e9f-8a1b-2c3d4e5f6a7b",
+          "payment_id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+          "amount": "2.500000",
+          "currency": "USDT",
+          "destination": "TJRyWwFs9wTFGZg3JbrVriFbNfCug5tDeC",
+          "reason": "Customer returned one item",
+          "status": "completed",
+          "simulated": true,
+          "tx_hash": null,
+          "created_at": "2026-11-16T09:00:00Z",
+          "decided_at": "2026-11-16T10:15:00Z"
+        }
+      },
+      "expect": {"status": "completed", "simulated": true, "tx_hash": null, "decided_at": "2026-11-16T10:15:00Z"}
+    },
+    {
+      "name": "list-payouts",
+      "operation": "list_payouts",
+      "schema": "GatewayPayoutList",
+      "args": {"limit": 2, "status": "pending"},
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/gateway/payouts",
+        "query": {"limit": "2", "status": "pending"},
+        "headers": {},
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "payouts": [
+            {
+              "id": "7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918",
+              "status": "pending",
+              "simulated": false,
+              "amount": "250.00",
+              "fee": "0.00",
+              "net_amount": "250.00",
+              "currency": "GHS",
+              "settlement_method": "momo",
+              "origin": "manual",
+              "payment_id": null,
+              "fill_id": null,
+              "tx_hash": null,
+              "crypto_type": null,
+              "hold_reason_code": "payout_funding",
+              "hold_reason": "Waiting for BitMomo's payout balance to be topped up. It goes out automatically.",
+              "created_at": "2026-11-15T23:10:00Z",
+              "updated_at": "2026-11-15T23:12:00Z",
+              "completed_at": null
+            }
+          ],
+          "has_more": false,
+          "next_cursor": null
+        }
+      },
+      "expect": {
+        "payouts.0.id": "7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918",
+        "payouts.0.amount": "250.00",
+        "payouts.0.fee": "0.00",
+        "payouts.0.hold_reason_code": "payout_funding",
+        "has_more": false,
+        "next_cursor": null
+      }
+    },
+    {
+      "name": "get-payout",
+      "operation": "get_payout",
+      "schema": "GatewayPayout",
+      "args": {"payout_id": "7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918"},
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/gateway/payouts/7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918",
+        "query": {},
+        "headers": {},
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "7f6e5d4c-3b2a-4190-8f7e-6d5c4b3a2918",
+          "status": "completed",
+          "simulated": false,
+          "amount": "3.12500000",
+          "fee": "0.00",
+          "net_amount": "3.12500000",
+          "currency": "USDT",
+          "settlement_method": "crypto",
+          "origin": "auto",
+          "payment_id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+          "fill_id": null,
+          "tx_hash": "b2c3d4e5f60718293a4b5c6d7e8f90a1b2c3d4e5f60718293a4b5c6d7e8f90a1",
+          "crypto_type": "USDT_TRC20",
+          "hold_reason_code": null,
+          "hold_reason": null,
+          "created_at": "2026-11-15T23:10:00Z",
+          "updated_at": "2026-11-15T23:12:00Z",
+          "completed_at": "2026-11-15T23:12:00Z"
+        }
+      },
+      "expect": {
+        "status": "completed",
+        "net_amount": "3.12500000",
+        "origin": "auto",
+        "payment_id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+        "crypto_type": "USDT_TRC20",
+        "completed_at": "2026-11-15T23:12:00Z",
+        "hold_reason_code": null
+      }
+    },
+    {
+      "name": "get-payout-hybrid",
+      "operation": "get_payout",
+      "schema": "GatewayPayout",
+      "args": {"payout_id": "6a5b4c3d-2e1f-4a0b-9c8d-7e6f5a4b3c2d"},
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/gateway/payouts/6a5b4c3d-2e1f-4a0b-9c8d-7e6f5a4b3c2d",
+        "query": {},
+        "headers": {},
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "6a5b4c3d-2e1f-4a0b-9c8d-7e6f5a4b3c2d",
+          "status": "processing",
+          "simulated": true,
+          "amount": null,
+          "fee": null,
+          "net_amount": null,
+          "currency": null,
+          "settlement_method": "hybrid",
+          "origin": "manual",
+          "payment_id": null,
+          "fill_id": "6a5b4c3d-2e1f-4a0b-9c8d-7e6f5a4b3c2d",
+          "tx_hash": null,
+          "crypto_type": null,
+          "hold_reason_code": null,
+          "hold_reason": null,
+          "created_at": "2026-11-15T23:10:00Z",
+          "updated_at": "2026-11-15T23:12:00Z",
+          "completed_at": null,
+          "legs": [
+            {
+              "id": "4d3c2b1a-0f9e-4d8c-8b7a-6f5e4d3c2b1a",
+              "status": "processing",
+              "simulated": true,
+              "amount": "100.00",
+              "fee": "0.00",
+              "net_amount": "100.00",
+              "currency": "GHS",
+              "settlement_method": "momo",
+              "origin": "manual",
+              "payment_id": null,
+              "fill_id": "6a5b4c3d-2e1f-4a0b-9c8d-7e6f5a4b3c2d",
+              "tx_hash": null,
+              "crypto_type": null,
+              "hold_reason_code": null,
+              "hold_reason": null,
+              "created_at": "2026-11-15T23:10:00Z",
+              "updated_at": "2026-11-15T23:12:00Z",
+              "completed_at": null
+            },
+            {
+              "id": "5e4d3c2b-1a0f-4e9d-9c8b-7a6f5e4d3c2b",
+              "status": "completed",
+              "simulated": false,
+              "amount": "6.55000000",
+              "fee": "0.00",
+              "net_amount": "6.55000000",
+              "currency": "USDT",
+              "settlement_method": "crypto",
+              "origin": "manual",
+              "payment_id": null,
+              "fill_id": "6a5b4c3d-2e1f-4a0b-9c8d-7e6f5a4b3c2d",
+              "tx_hash": null,
+              "crypto_type": "USDT_TRC20",
+              "hold_reason_code": null,
+              "hold_reason": null,
+              "created_at": "2026-11-15T23:10:00Z",
+              "updated_at": "2026-11-15T23:12:00Z",
+              "completed_at": "2026-11-15T23:12:00Z"
+            }
+          ]
+        }
+      },
+      "expect": {
+        "id": "6a5b4c3d-2e1f-4a0b-9c8d-7e6f5a4b3c2d",
+        "status": "processing",
+        "amount": null,
+        "currency": null,
+        "fill_id": "6a5b4c3d-2e1f-4a0b-9c8d-7e6f5a4b3c2d",
+        "legs.0.amount": "100.00",
+        "legs.0.simulated": true,
+        "legs.1.currency": "USDT",
+        "legs.1.net_amount": "6.55000000"
+      }
+    },
+    {
+      "name": "list-deliveries",
+      "operation": "list_deliveries",
+      "schema": "GatewayWebhookDeliveryList",
+      "args": {"limit": 1, "status": "failed"},
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/gateway/webhooks/deliveries",
+        "query": {"limit": "1", "status": "failed"},
+        "headers": {},
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "deliveries": [
+            {
+              "id": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+              "webhook_id": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+              "event": "payment.completed",
+              "payment_id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+              "status": "failed",
+              "attempts": 9,
+              "response_code": 503,
+              "failure_reason": "http_error",
+              "next_attempt_at": null,
+              "replayable": true,
+              "created_at": "2026-11-15T23:04:11Z",
+              "updated_at": "2026-11-16T22:41:02Z",
+              "delivered_at": null,
+              "failed_at": "2026-11-16T22:41:02Z"
+            }
+          ],
+          "has_more": true,
+          "next_cursor": "MXwyMDI2LTExLTE1VDIzOjAwOjAwWnw4ZDBi"
+        }
+      },
+      "expect": {
+        "deliveries.0.id": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+        "deliveries.0.attempts": 9,
+        "deliveries.0.response_code": 503,
+        "deliveries.0.replayable": true,
+        "has_more": true,
+        "next_cursor": "MXwyMDI2LTExLTE1VDIzOjAwOjAwWnw4ZDBi"
+      }
+    },
+    {
+      "name": "get-delivery",
+      "operation": "get_delivery",
+      "schema": "GatewayWebhookDelivery",
+      "args": {"delivery_id": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f"},
+      "request": {
+        "method": "GET",
+        "path": "/api/v1/gateway/webhooks/deliveries/c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+        "query": {},
+        "headers": {},
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+          "webhook_id": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+          "event": "payment.completed",
+          "payment_id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+          "status": "delivered",
+          "attempts": 2,
+          "response_code": 204,
+          "failure_reason": null,
+          "next_attempt_at": null,
+          "replayable": false,
+          "created_at": "2026-11-15T23:04:11Z",
+          "updated_at": "2026-11-16T22:41:02Z",
+          "delivered_at": "2026-11-15T23:04:22Z",
+          "failed_at": null
+        }
+      },
+      "expect": {
+        "status": "delivered",
+        "response_code": 204,
+        "failure_reason": null,
+        "replayable": false,
+        "delivered_at": "2026-11-15T23:04:22Z"
+      }
+    },
+    {
+      "name": "replay-delivery",
+      "operation": "replay_delivery",
+      "schema": "GatewayWebhookDelivery",
+      "args": {"delivery_id": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f"},
+      "request": {
+        "method": "POST",
+        "path": "/api/v1/gateway/webhooks/deliveries/c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f/replay",
+        "query": {},
+        "headers": {},
+        "json": null
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+          "webhook_id": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+          "event": "payment.completed",
+          "payment_id": "8d0b6a52-1c4e-4b8f-a3d2-6e9f0c1b2a37",
+          "status": "pending",
+          "attempts": 0,
+          "response_code": null,
+          "failure_reason": null,
+          "next_attempt_at": "2026-11-17T08:00:00Z",
+          "replayable": false,
+          "created_at": "2026-11-15T23:04:11Z",
+          "updated_at": "2026-11-16T22:41:02Z",
+          "delivered_at": null,
+          "failed_at": null
+        }
+      },
+      "expect": {
+        "id": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+        "status": "pending",
+        "attempts": 0,
+        "response_code": null,
+        "next_attempt_at": "2026-11-17T08:00:00Z"
+      }
+    },
+    {
+      "name": "send-test-event",
+      "operation": "send_test_event",
+      "schema": "GatewayWebhookDelivery",
+      "args": {},
+      "request": {"method": "POST", "path": "/api/v1/gateway/webhooks/test", "query": {}, "headers": {}, "json": null},
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "c1d2e3f4-a5b6-4c7d-8e9f-0a1b2c3d4e5f",
+          "webhook_id": "9a8b7c6d-5e4f-4a3b-9c2d-1e0f9a8b7c6d",
+          "event": "webhook.test",
+          "payment_id": null,
+          "status": "pending",
+          "attempts": 0,
+          "response_code": null,
+          "failure_reason": null,
+          "next_attempt_at": null,
+          "replayable": false,
+          "created_at": "2026-11-15T23:04:11Z",
+          "updated_at": "2026-11-16T22:41:02Z",
+          "delivered_at": null,
+          "failed_at": null
+        }
+      },
+      "expect": {"event": "webhook.test", "payment_id": null, "status": "pending"}
+    },
+    {
+      "name": "update-payment-link",
+      "operation": "update_payment_link",
+      "schema": "GatewayPaymentLink",
+      "args": {
+        "link_id": "5c4b3a29-1807-4f6e-9d5c-4b3a29180f7e",
+        "name": "Jollof special",
+        "preset_amount_ghs": null,
+        "allowed_cryptos": [],
+        "is_active": false
+      },
+      "request": {
+        "method": "PUT",
+        "path": "/api/v1/gateway/payment-links/5c4b3a29-1807-4f6e-9d5c-4b3a29180f7e",
+        "query": {},
+        "headers": {},
+        "json": {"name": "Jollof special", "preset_amount_ghs": null, "allowed_cryptos": [], "is_active": false}
+      },
+      "response": {
+        "status": 200,
+        "body": {
+          "id": "5c4b3a29-1807-4f6e-9d5c-4b3a29180f7e",
+          "merchant_id": "2f9e8d7c-6b5a-4c3d-9e2f-1a0b9c8d7e6f",
+          "name": "Jollof special",
+          "slug": "jollof-combo",
+          "preset_amount_ghs": null,
+          "preset_crypto_type": "USDT_TRC20",
+          "allowed_cryptos": [],
+          "description": null,
+          "note_for_customer": null,
+          "is_active": false,
+          "link_views": 14,
+          "link_payments": 3,
+          "total_amount_received": 150,
+          "statistics_scope": "test",
+          "last_payment_at": "2026-11-15T23:40:00Z",
+          "created_at": "2026-11-15T23:20:00Z",
+          "updated_at": "2026-11-16T08:00:00Z"
+        }
+      },
+      "expect": {"name": "Jollof special", "preset_amount_ghs": null, "allowed_cryptos": [], "is_active": false}
+    },
+    {
+      "name": "delete-payment-link",
+      "operation": "delete_payment_link",
+      "schema": "GatewayMessage",
+      "args": {"link_id": "5c4b3a29-1807-4f6e-9d5c-4b3a29180f7e"},
+      "request": {
+        "method": "DELETE",
+        "path": "/api/v1/gateway/payment-links/5c4b3a29-1807-4f6e-9d5c-4b3a29180f7e",
+        "query": {},
+        "headers": {},
+        "json": null
+      },
+      "response": {"status": 200, "body": {"message": "Payment link deleted"}},
+      "expect": {}
     },
     {
       "name": "money-field-not-a-decimal",

@@ -36,7 +36,7 @@ import (
 )
 
 // Version is the SDK version, sent in the User-Agent header.
-const Version = "0.1.0"
+const Version = "0.2.0"
 
 const (
 	defaultTimeout    = 30 * time.Second
@@ -269,11 +269,46 @@ func invalid(format string, args ...any) *Error {
 	return &Error{Code: "INVALID_REQUEST", Message: "bitmomo: " + fmt.Sprintf(format, args...)}
 }
 
+// fetch sends one call and decodes its answer into a new T.
+func fetch[T any](ctx context.Context, c *Client, in call) (*T, error) {
+	out := new(T)
+	if err := c.do(ctx, in, out); err != nil {
+		return nil, err
+	}
+	return out, nil
+}
+
+func requiredKey(method, value string) (map[string]string, error) {
+	key := strings.TrimSpace(value)
+	if key == "" {
+		return nil, &Error{
+			Code: "MISSING_IDEMPOTENCY_KEY",
+			Message: "bitmomo: " + method + " requires IdempotencyKey. Mint one with NewIdempotencyKey() and reuse it " +
+				"across retries; a fresh key means a new request.",
+		}
+	}
+	return map[string]string{"Idempotency-Key": key}, nil
+}
+
+func pageQuery(limit int, cursor, status string) url.Values {
+	q := url.Values{}
+	if limit != 0 {
+		q.Set("limit", strconv.Itoa(limit))
+	}
+	if cursor != "" {
+		q.Set("cursor", cursor)
+	}
+	if status != "" {
+		q.Set("status", status)
+	}
+	return q
+}
+
 // CreatePaymentParams are the inputs to CreatePayment. Amount is in GHS.
 type CreatePaymentParams struct {
 	Amount         Decimal        `json:"amount"`
 	CryptoType     string         `json:"crypto_type"`
-	IdempotencyKey string         `json:"idempotency_key,omitempty"`
+	IdempotencyKey string         `json:"-"`
 	Description    string         `json:"description,omitempty"`
 	OrderID        string         `json:"order_id,omitempty"`
 	CustomerID     string         `json:"customer_id,omitempty"`
@@ -294,7 +329,11 @@ func (c *Client) CreatePayment(ctx context.Context, p CreatePaymentParams) (*Cre
 		return nil, invalid("CryptoType is required")
 	}
 	out := &CreatedPayment{}
-	if err := c.do(ctx, call{method: http.MethodPost, path: "/api/v1/gateway/payments", body: p}, out); err != nil {
+	var headers map[string]string
+	if key := strings.TrimSpace(p.IdempotencyKey); key != "" {
+		headers = map[string]string{"Idempotency-Key": key}
+	}
+	if err := c.do(ctx, call{method: http.MethodPost, path: "/api/v1/gateway/payments", body: p, headers: headers}, out); err != nil {
 		return nil, err
 	}
 	return out, nil
@@ -336,16 +375,16 @@ type ListPaymentsParams struct {
 	Page   int           `json:"page,omitempty"`
 	Limit  int           `json:"limit,omitempty"`
 	Status PaymentStatus `json:"status,omitempty"`
+	Cursor string        `json:"cursor,omitempty"`
 }
 
 // ListPayments returns a page of payments, newest first. Limit is 1 to 100.
+// For the next page set Cursor to the last page's NextCursor. A Page number
+// also works, but it shifts when new payments arrive.
 func (c *Client) ListPayments(ctx context.Context, p ListPaymentsParams) (*PaymentList, error) {
-	q := url.Values{}
+	q := pageQuery(p.Limit, p.Cursor, "")
 	if p.Page != 0 {
 		q.Set("page", strconv.Itoa(p.Page))
-	}
-	if p.Limit != 0 {
-		q.Set("limit", strconv.Itoa(p.Limit))
 	}
 	if p.Status != "" {
 		q.Set("status_filter", string(p.Status))
@@ -355,6 +394,95 @@ func (c *Client) ListPayments(ctx context.Context, p ListPaymentsParams) (*Payme
 		return nil, err
 	}
 	return out, nil
+}
+
+// ListPaymentChangesParams choose where ListPaymentChanges starts. Zero values
+// are left out. Set Since (inclusive) or Cursor, not both.
+type ListPaymentChangesParams struct {
+	Cursor string    `json:"cursor,omitempty"`
+	Since  time.Time `json:"since,omitempty"`
+	Limit  int       `json:"limit,omitempty"`
+}
+
+// ListPaymentChanges returns payments in the order they last changed, oldest
+// change first. This recovers missed webhooks: apply every row as the
+// payment's current state, save NextCursor in the same transaction, and
+// continue from it after a restart.
+func (c *Client) ListPaymentChanges(ctx context.Context, p ListPaymentChangesParams) (*PaymentChanges, error) {
+	q := pageQuery(p.Limit, p.Cursor, "")
+	if !p.Since.IsZero() {
+		q.Set("since", p.Since.UTC().Format(time.RFC3339Nano))
+	}
+	return fetch[PaymentChanges](ctx, c, call{method: http.MethodGet, path: "/api/v1/gateway/payment-changes", query: q})
+}
+
+// CancelPayment closes a payment nobody has paid. Repeating it is safe;
+// otherwise the API answers 409 PAYMENT_NOT_CANCELLABLE.
+func (c *Client) CancelPayment(ctx context.Context, paymentID string) (*CancelledPayment, error) {
+	id, err := segment("paymentID", paymentID)
+	if err != nil {
+		return nil, err
+	}
+	return fetch[CancelledPayment](ctx, c, call{method: http.MethodPost, path: "/api/v1/gateway/payments/" + id + "/cancel"})
+}
+
+// RefundParams are the inputs to RequestRefund. Amount is in USDT. All fields are required.
+type RefundParams struct {
+	Amount         Decimal `json:"amount"`
+	Reason         string  `json:"reason"`
+	IdempotencyKey string  `json:"idempotency_key"`
+}
+
+// RequestRefund asks for a USDT refund of a completed payment to the address
+// that paid it. No money moves until a person at BitMomo approves it. Store
+// one IdempotencyKey per refund and reuse it on retry.
+func (c *Client) RequestRefund(ctx context.Context, paymentID string, p RefundParams) (*RefundRequest, error) {
+	id, err := segment("paymentID", paymentID)
+	if err != nil {
+		return nil, err
+	}
+	headers, err := requiredKey("RequestRefund", p.IdempotencyKey)
+	if err != nil {
+		return nil, err
+	}
+	if !p.Amount.Valid() {
+		return nil, invalid("Amount must be a decimal such as \"2.50\", got %q", p.Amount)
+	}
+	if strings.TrimSpace(p.Reason) == "" {
+		return nil, invalid("Reason is required")
+	}
+	body := struct {
+		Amount Decimal `json:"amount"`
+		Reason string  `json:"reason"`
+	}{p.Amount, p.Reason}
+	return fetch[RefundRequest](ctx, c, call{
+		method: http.MethodPost, path: "/api/v1/gateway/payments/" + id + "/refund-requests", body: body, headers: headers,
+	})
+}
+
+// ListRefundRequests returns every refund request for one payment, newest first.
+func (c *Client) ListRefundRequests(ctx context.Context, paymentID string) ([]RefundRequest, error) {
+	id, err := segment("paymentID", paymentID)
+	if err != nil {
+		return nil, err
+	}
+	out, err := fetch[refundRequests](ctx, c, call{method: http.MethodGet, path: "/api/v1/gateway/payments/" + id + "/refund-requests"})
+	if err != nil {
+		return nil, err
+	}
+	if out.RefundRequests == nil {
+		return []RefundRequest{}, nil
+	}
+	return out.RefundRequests, nil
+}
+
+// GetRefundRequest returns one refund request with its current status.
+func (c *Client) GetRefundRequest(ctx context.Context, refundRequestID string) (*RefundRequest, error) {
+	id, err := segment("refundRequestID", refundRequestID)
+	if err != nil {
+		return nil, err
+	}
+	return fetch[RefundRequest](ctx, c, call{method: http.MethodGet, path: "/api/v1/gateway/refund-requests/" + id})
 }
 
 // PayoutParams are the inputs to RequestPayout. IdempotencyKey is required.
@@ -368,13 +496,9 @@ type PayoutParams struct {
 // IdempotencyKey once per payout (NewIdempotencyKey) and reuse it on retry;
 // the server then returns the original payout instead of paying twice.
 func (c *Client) RequestPayout(ctx context.Context, p PayoutParams) (*PayoutResponse, error) {
-	key := strings.TrimSpace(p.IdempotencyKey)
-	if key == "" {
-		return nil, &Error{
-			Code: "MISSING_IDEMPOTENCY_KEY",
-			Message: "bitmomo: RequestPayout requires IdempotencyKey. Mint one with NewIdempotencyKey() and reuse it " +
-				"across retries; a fresh key per call creates a second withdrawal.",
-		}
+	headers, err := requiredKey("RequestPayout", p.IdempotencyKey)
+	if err != nil {
+		return nil, err
 	}
 	if !p.Amount.Valid() {
 		return nil, invalid("Amount must be a decimal such as \"150.00\", got %q", p.Amount)
@@ -383,12 +507,31 @@ func (c *Client) RequestPayout(ctx context.Context, p PayoutParams) (*PayoutResp
 		Amount           Decimal `json:"amount"`
 		SettlementMethod string  `json:"settlement_method,omitempty"`
 	}{p.Amount, p.SettlementMethod}
-	out := &PayoutResponse{}
-	err := c.do(ctx, call{method: http.MethodPost, path: "/api/v1/gateway/payouts", body: body, headers: map[string]string{"Idempotency-Key": key}}, out)
+	return fetch[PayoutResponse](ctx, c, call{method: http.MethodPost, path: "/api/v1/gateway/payouts", body: body, headers: headers})
+}
+
+// ListPayoutsParams filter ListPayouts. Zero values are left out.
+type ListPayoutsParams struct {
+	Limit  int    `json:"limit,omitempty"`
+	Cursor string `json:"cursor,omitempty"`
+	Status string `json:"status,omitempty"`
+}
+
+// ListPayouts returns payouts you requested and automatic payouts, newest first.
+func (c *Client) ListPayouts(ctx context.Context, p ListPayoutsParams) (*PayoutList, error) {
+	return fetch[PayoutList](ctx, c, call{
+		method: http.MethodGet, path: "/api/v1/gateway/payouts", query: pageQuery(p.Limit, p.Cursor, p.Status),
+	})
+}
+
+// GetPayout returns one payout by the ID that RequestPayout returned, or by
+// its FillID for a hybrid payout.
+func (c *Client) GetPayout(ctx context.Context, payoutID string) (*Payout, error) {
+	id, err := segment("payoutID", payoutID)
 	if err != nil {
 		return nil, err
 	}
-	return out, nil
+	return fetch[Payout](ctx, c, call{method: http.MethodGet, path: "/api/v1/gateway/payouts/" + id})
 }
 
 // GetRates returns current rates, sorted by crypto type then fiat currency.
@@ -481,15 +624,17 @@ func (c *Client) GetWebhookConfig(ctx context.Context) (*WebhookConfig, error) {
 	return out, nil
 }
 
-// UpdateWebhookConfigParams replace the webhook settings.
+// UpdateWebhookConfigParams set the endpoint's URL and events. Leave IsActive
+// nil to keep the endpoint active or paused as it is.
 type UpdateWebhookConfigParams struct {
 	URL      string   `json:"url"`
 	Events   []string `json:"events"`
 	IsActive *bool    `json:"is_active,omitempty"`
 }
 
-// UpdateWebhookConfig replaces the webhook settings. A first-time setup
-// returns the signing secret once, in WebhookConfig.Secret.
+// UpdateWebhookConfig sets the endpoint's URL and events. An empty list or an
+// event BitMomo does not send is refused. A first-time setup returns the
+// signing secret once, in WebhookConfig.Secret.
 func (c *Client) UpdateWebhookConfig(ctx context.Context, p UpdateWebhookConfigParams) (*WebhookConfig, error) {
 	if p.URL == "" {
 		return nil, invalid("URL is required")
@@ -504,8 +649,9 @@ func (c *Client) UpdateWebhookConfig(ctx context.Context, p UpdateWebhookConfigP
 	return out, nil
 }
 
-// RotateWebhookSecret issues a new signing secret. Keep accepting the old one
-// for the grace period while your receiver switches over.
+// RotateWebhookSecret issues a new signing secret. During the grace period a
+// delivery your receiver refuses is sent once more signed with the old secret,
+// so no event is lost while you switch over. Keep accepting both until then.
 func (c *Client) RotateWebhookSecret(ctx context.Context) (*RotatedWebhookSecret, error) {
 	out := &RotatedWebhookSecret{}
 	if err := c.do(ctx, call{method: http.MethodPost, path: "/api/v1/gateway/webhooks/config/rotate"}, out); err != nil {
@@ -517,6 +663,45 @@ func (c *Client) RotateWebhookSecret(ctx context.Context) (*RotatedWebhookSecret
 // DeleteWebhookConfig removes the webhook settings.
 func (c *Client) DeleteWebhookConfig(ctx context.Context) error {
 	return c.do(ctx, call{method: http.MethodDelete, path: "/api/v1/gateway/webhooks/config"}, nil)
+}
+
+// ListDeliveriesParams filter ListDeliveries. Zero values are left out.
+type ListDeliveriesParams struct {
+	Limit  int    `json:"limit,omitempty"`
+	Cursor string `json:"cursor,omitempty"`
+	Status string `json:"status,omitempty"`
+}
+
+// ListDeliveries returns webhook deliveries of the key's environment, newest first.
+func (c *Client) ListDeliveries(ctx context.Context, p ListDeliveriesParams) (*WebhookDeliveryList, error) {
+	return fetch[WebhookDeliveryList](ctx, c, call{
+		method: http.MethodGet, path: "/api/v1/gateway/webhooks/deliveries", query: pageQuery(p.Limit, p.Cursor, p.Status),
+	})
+}
+
+// GetDelivery returns one webhook delivery.
+func (c *Client) GetDelivery(ctx context.Context, deliveryID string) (*WebhookDelivery, error) {
+	id, err := segment("deliveryID", deliveryID)
+	if err != nil {
+		return nil, err
+	}
+	return fetch[WebhookDelivery](ctx, c, call{method: http.MethodGet, path: "/api/v1/gateway/webhooks/deliveries/" + id})
+}
+
+// ReplayDelivery queues a failed delivery again. The delivery ID and payload
+// stay the same; the signature is new.
+func (c *Client) ReplayDelivery(ctx context.Context, deliveryID string) (*WebhookDelivery, error) {
+	id, err := segment("deliveryID", deliveryID)
+	if err != nil {
+		return nil, err
+	}
+	return fetch[WebhookDelivery](ctx, c, call{method: http.MethodPost, path: "/api/v1/gateway/webhooks/deliveries/" + id + "/replay"})
+}
+
+// SendTestEvent queues one signed webhook.test event to your first active
+// endpoint. At most five a minute.
+func (c *Client) SendTestEvent(ctx context.Context) (*WebhookDelivery, error) {
+	return fetch[WebhookDelivery](ctx, c, call{method: http.MethodPost, path: "/api/v1/gateway/webhooks/test"})
 }
 
 // CreatePaymentLinkParams are the inputs to CreatePaymentLink. Zero values are left out.
@@ -567,6 +752,84 @@ func (c *Client) GetPaymentLink(ctx context.Context, linkID string) (*PaymentLin
 	}
 	return out, nil
 }
+
+// UpdatePaymentLinkParams change a payment link. Nil fields stay as they are.
+type UpdatePaymentLinkParams struct {
+	Name             *string  `json:"name"`
+	Slug             *string  `json:"slug"`
+	PresetAmountGHS  *float64 `json:"preset_amount_ghs"`
+	PresetCryptoType *string  `json:"preset_crypto_type"`
+	// AllowedCryptos: nil leaves the coins as they are; an empty slice allows every coin.
+	AllowedCryptos  []string `json:"allowed_cryptos"`
+	Description     *string  `json:"description"`
+	NoteForCustomer *string  `json:"note_for_customer"`
+	IsActive        *bool    `json:"is_active"`
+
+	// ClearPresetAmount removes the preset amount, so the customer enters one.
+	ClearPresetAmount bool `json:"-"`
+	// ClearPresetCryptoType removes the preset coin, so the customer chooses one.
+	ClearPresetCryptoType bool `json:"-"`
+}
+
+func (p UpdatePaymentLinkParams) body() (map[string]any, error) {
+	if p.ClearPresetAmount && p.PresetAmountGHS != nil {
+		return nil, invalid("set PresetAmountGHS or ClearPresetAmount, not both")
+	}
+	if p.ClearPresetCryptoType && p.PresetCryptoType != nil {
+		return nil, invalid("set PresetCryptoType or ClearPresetCryptoType, not both")
+	}
+	body := map[string]any{}
+	for name, value := range map[string]*string{
+		"name": p.Name, "slug": p.Slug, "preset_crypto_type": p.PresetCryptoType,
+		"description": p.Description, "note_for_customer": p.NoteForCustomer,
+	} {
+		if value != nil {
+			body[name] = *value
+		}
+	}
+	if p.PresetAmountGHS != nil {
+		body["preset_amount_ghs"] = *p.PresetAmountGHS
+	}
+	if p.AllowedCryptos != nil {
+		body["allowed_cryptos"] = p.AllowedCryptos
+	}
+	if p.IsActive != nil {
+		body["is_active"] = *p.IsActive
+	}
+	if p.ClearPresetAmount {
+		body["preset_amount_ghs"] = nil
+	}
+	if p.ClearPresetCryptoType {
+		body["preset_crypto_type"] = nil
+	}
+	return body, nil
+}
+
+// UpdatePaymentLink changes only the fields you set.
+func (c *Client) UpdatePaymentLink(ctx context.Context, linkID string, p UpdatePaymentLinkParams) (*PaymentLink, error) {
+	id, err := segment("linkID", linkID)
+	if err != nil {
+		return nil, err
+	}
+	body, err := p.body()
+	if err != nil {
+		return nil, err
+	}
+	return fetch[PaymentLink](ctx, c, call{method: http.MethodPut, path: "/api/v1/gateway/payment-links/" + id, body: body})
+}
+
+// DeletePaymentLink removes the link; payments made through it stay. To pause
+// a link, set IsActive to false with UpdatePaymentLink.
+func (c *Client) DeletePaymentLink(ctx context.Context, linkID string) error {
+	id, err := segment("linkID", linkID)
+	if err != nil {
+		return err
+	}
+	return c.do(ctx, call{method: http.MethodDelete, path: "/api/v1/gateway/payment-links/" + id}, nil)
+}
+
+// String returns a pointer to s, for optional fields such as UpdatePaymentLinkParams.Name.
+func String(s string) *string { return &s }
 
 // Bool returns a pointer to b, for optional fields such as IsActive.
 func Bool(b bool) *bool { return &b }

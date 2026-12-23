@@ -96,6 +96,60 @@
       "status": 422,
       "body": "[]",
       "expected": {"code": "UNPROCESSABLE", "message": "Request failed with status 422", "request_id": null, "retriable": false}
+    },
+    {
+      "name": "idempotency-key-required",
+      "status": 400,
+      "body": "{\"error\":\"IDEMPOTENCY_KEY_REQUIRED\",\"message\":\"Idempotency-Key header is required (1-255 chars); retries must reuse the same key\",\"request_id\":\"7c1e5a90-2b4d-4f6a-9c8e-1d3b5a7f9e02\",\"retriable\":false,\"timestamp\":\"2026-12-08T10:04:05Z\"}",
+      "expected": {"code": "IDEMPOTENCY_KEY_REQUIRED", "message": "Idempotency-Key header is required (1-255 chars); retries must reuse the same key", "request_id": "7c1e5a90-2b4d-4f6a-9c8e-1d3b5a7f9e02", "retriable": false}
+    },
+    {
+      "name": "idempotency-key-conflict",
+      "status": 409,
+      "body": "{\"error\":\"IDEMPOTENCY_KEY_CONFLICT\",\"message\":\"Idempotency-Key conflict: key was already used with different payment details\",\"retriable\":false}",
+      "expected": {"code": "IDEMPOTENCY_KEY_CONFLICT", "message": "Idempotency-Key conflict: key was already used with different payment details", "request_id": null, "retriable": false}
+    },
+    {
+      "name": "idempotency-key-in-progress",
+      "status": 409,
+      "body": "{\"error\":\"IDEMPOTENCY_KEY_IN_PROGRESS\",\"message\":\"An identical request with this Idempotency-Key is still in progress; retry it unchanged with the same key\",\"request_id\":\"2f9d4c61-83ab-4e0d-b7f5-6a1c9e3d5b48\",\"retriable\":true,\"timestamp\":\"2026-12-22T10:04:05Z\"}",
+      "expected": {"code": "IDEMPOTENCY_KEY_IN_PROGRESS", "message": "An identical request with this Idempotency-Key is still in progress; retry it unchanged with the same key", "request_id": "2f9d4c61-83ab-4e0d-b7f5-6a1c9e3d5b48", "retriable": true}
+    },
+    {
+      "name": "insufficient-scope",
+      "status": 403,
+      "body": "{\"error\":\"INSUFFICIENT_SCOPE\",\"message\":\"API key lacks required scope: payouts:write\",\"required_scope\":\"payouts:write\",\"retriable\":false}",
+      "expected": {"code": "INSUFFICIENT_SCOPE", "message": "API key lacks required scope: payouts:write", "request_id": null, "retriable": false}
+    },
+    {
+      "name": "payout-velocity-cap",
+      "status": 400,
+      "body": "{\"error\":\"PAYOUT_VELOCITY_CAP\",\"message\":\"Payout exceeds the daily velocity cap\",\"code\":\"PAYOUT_VELOCITY_CAP\",\"cap_kind\":\"daily\",\"limit\":\"5000\",\"currency\":\"GHS\",\"payout_tier\":\"standard\",\"retriable\":false}",
+      "expected": {"code": "PAYOUT_VELOCITY_CAP", "message": "Payout exceeds the daily velocity cap", "request_id": null, "retriable": false}
+    },
+    {
+      "name": "payment-not-cancellable",
+      "status": 409,
+      "body": "{\"error\":\"PAYMENT_NOT_CANCELLABLE\",\"message\":\"Payment cannot be cancelled: already settled\",\"retriable\":false}",
+      "expected": {"code": "PAYMENT_NOT_CANCELLABLE", "message": "Payment cannot be cancelled: already settled", "request_id": null, "retriable": false}
+    },
+    {
+      "name": "balance-part-unreadable",
+      "status": 500,
+      "body": "{\"error\":\"DATABASE_ERROR\",\"message\":\"Internal server error. Please retry or contact support with the request_id.\",\"request_id\":\"9b1f7c3e-4d2a-4b68-a5c0-7e8d9f0a1b2c\",\"retriable\":true}",
+      "expected": {"code": "DATABASE_ERROR", "message": "Internal server error. Please retry or contact support with the request_id.", "request_id": "9b1f7c3e-4d2a-4b68-a5c0-7e8d9f0a1b2c", "retriable": true}
+    },
+    {
+      "name": "delivery-not-replayable",
+      "status": 409,
+      "body": "{\"error\":\"DELIVERY_NOT_REPLAYABLE\",\"message\":\"Webhook delivery cannot be replayed: only a delivery whose status is failed can be replayed\",\"retriable\":false}",
+      "expected": {"code": "DELIVERY_NOT_REPLAYABLE", "message": "Webhook delivery cannot be replayed: only a delivery whose status is failed can be replayed", "request_id": null, "retriable": false}
+    },
+    {
+      "name": "refund-not-allowed",
+      "status": 422,
+      "body": "{\"error\":\"REFUND_NOT_ALLOWED\",\"message\":\"Refund not allowed: the payment is not completed\",\"retriable\":false}",
+      "expected": {"code": "REFUND_NOT_ALLOWED", "message": "Refund not allowed: the payment is not completed", "request_id": null, "retriable": false}
     }
   ]
 }

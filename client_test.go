@@ -2,6 +2,7 @@ package bitmomo
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"net/http/httptest"
@@ -201,6 +202,59 @@ func TestPayoutRequiresIdempotencyKey(t *testing.T) {
 	}
 }
 
+func TestRefundIsCheckedBeforeSending(t *testing.T) {
+	s := &scripted{responses: []func(http.ResponseWriter){reply(200, "{}")}}
+	c, _ := newTestClient(t, s)
+	for _, tc := range []struct {
+		params RefundParams
+		code   string
+	}{
+		{RefundParams{Amount: "2.50", Reason: "Returned", IdempotencyKey: " "}, "MISSING_IDEMPOTENCY_KEY"},
+		{RefundParams{Amount: "2,50", Reason: "Returned", IdempotencyKey: "r-1"}, "INVALID_REQUEST"},
+		{RefundParams{Amount: "2.50", Reason: " ", IdempotencyKey: "r-1"}, "INVALID_REQUEST"},
+	} {
+		if _, err := c.RequestRefund(context.Background(), "p-1", tc.params); asError(t, err).Code != tc.code {
+			t.Errorf("%+v: %v", tc.params, err)
+		}
+	}
+	if s.count() != 0 {
+		t.Fatalf("requests = %d", s.count())
+	}
+}
+
+func TestChangeFeedWithoutCursorIsRefused(t *testing.T) {
+	s := &scripted{responses: []func(http.ResponseWriter){
+		reply(200, `{"payments":[],"has_more":false,"complete_until":"2026-11-16T00:00:00Z"}`),
+	}}
+	c, _ := newTestClient(t, s)
+	_, err := c.ListPaymentChanges(context.Background(), ListPaymentChangesParams{})
+	if asError(t, err).Code != "SCHEMA_ERROR" {
+		t.Fatal(err)
+	}
+}
+
+func TestLinkUpdateSendsOnlyWhatWasSet(t *testing.T) {
+	for _, tc := range []struct {
+		params UpdatePaymentLinkParams
+		want   string
+	}{
+		{UpdatePaymentLinkParams{IsActive: Bool(true)}, `{"is_active":true}`},
+		{UpdatePaymentLinkParams{Description: String(""), AllowedCryptos: []string{}}, `{"allowed_cryptos":[],"description":""}`},
+		{UpdatePaymentLinkParams{PresetAmountGHS: Float64(50), ClearPresetCryptoType: true}, `{"preset_amount_ghs":50,"preset_crypto_type":null}`},
+	} {
+		body, err := tc.params.body()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if got, _ := json.Marshal(body); string(got) != tc.want {
+			t.Errorf("body %s, want %s", got, tc.want)
+		}
+	}
+	if _, err := (UpdatePaymentLinkParams{PresetAmountGHS: Float64(50), ClearPresetAmount: true}).body(); asError(t, err).Code != "INVALID_REQUEST" {
+		t.Fatal(err)
+	}
+}
+
 func TestPayoutKeyIsTrimmed(t *testing.T) {
 	s := &scripted{responses: []func(http.ResponseWriter){reply(200, `{"status":"pending","settlement_method":"momo","message":"ok"}`)}}
 	c, _ := newTestClient(t, s)
@@ -294,6 +348,23 @@ func TestDeliveryDedupeCache(t *testing.T) {
 	if c.Seen("d-1") {
 		t.Fatal("entry did not expire")
 	}
+
+	// The work failed: the retry of that delivery counts as new, once.
+	c.Forget("d-1")
+	c.Forget("never-recorded")
+	if c.Len() != 1 || c.Seen("d-1") || !c.Seen("d-1") {
+		t.Fatal("a forgotten delivery was not new exactly once")
+	}
+
+	// The default outlasts the retries, which go on for about 24 hours.
+	def := NewDeliveryDedupeCache(0)
+	def.now = func() time.Time { return now }
+	def.Seen("d-1")
+	now = now.Add(47 * time.Hour)
+	if !def.Seen("d-1") {
+		t.Fatal("the default lifetime is too short")
+	}
+
 	big := NewDeliveryDedupeCache(time.Second)
 	big.now = func() time.Time { return now }
 	for i := 0; i < 1024; i++ {

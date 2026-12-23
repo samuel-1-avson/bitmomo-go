@@ -201,18 +201,25 @@ const testKey = "cp_00000000000000000000000000000000_test01"
 
 func invoke(ctx context.Context, c *Client, op string, args json.RawMessage) (any, error) {
 	var ids struct {
-		PaymentID string `json:"payment_id"`
-		LinkID    string `json:"link_id"`
+		PaymentID       string `json:"payment_id"`
+		LinkID          string `json:"link_id"`
+		RefundRequestID string `json:"refund_request_id"`
+		PayoutID        string `json:"payout_id"`
+		DeliveryID      string `json:"delivery_id"`
 	}
 	_ = json.Unmarshal(args, &ids)
 	decode := func(v any) error { return json.Unmarshal(args, v) }
 	switch op {
 	case "create_payment":
-		var p CreatePaymentParams
-		if err := decode(&p); err != nil {
+		var input struct {
+			CreatePaymentParams
+			IdempotencyKey string `json:"idempotency_key"`
+		}
+		if err := decode(&input); err != nil {
 			return nil, err
 		}
-		return c.CreatePayment(ctx, p)
+		input.CreatePaymentParams.IdempotencyKey = input.IdempotencyKey
+		return c.CreatePayment(ctx, input.CreatePaymentParams)
 	case "get_payment":
 		return c.GetPayment(ctx, ids.PaymentID)
 	case "get_payment_status":
@@ -255,6 +262,55 @@ func invoke(ctx context.Context, c *Client, op string, args json.RawMessage) (an
 		return c.ListPaymentLinks(ctx)
 	case "get_payment_link":
 		return c.GetPaymentLink(ctx, ids.LinkID)
+	case "update_payment_link":
+		var p UpdatePaymentLinkParams
+		var raw map[string]json.RawMessage
+		if err := errors.Join(decode(&p), decode(&raw)); err != nil {
+			return nil, err
+		}
+		p.ClearPresetAmount = string(raw["preset_amount_ghs"]) == "null"
+		p.ClearPresetCryptoType = string(raw["preset_crypto_type"]) == "null"
+		return c.UpdatePaymentLink(ctx, ids.LinkID, p)
+	case "delete_payment_link":
+		return nil, c.DeletePaymentLink(ctx, ids.LinkID)
+	case "list_payment_changes":
+		var p ListPaymentChangesParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return c.ListPaymentChanges(ctx, p)
+	case "cancel_payment":
+		return c.CancelPayment(ctx, ids.PaymentID)
+	case "request_refund":
+		var p RefundParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return c.RequestRefund(ctx, ids.PaymentID, p)
+	case "list_refund_requests":
+		return c.ListRefundRequests(ctx, ids.PaymentID)
+	case "get_refund_request":
+		return c.GetRefundRequest(ctx, ids.RefundRequestID)
+	case "list_payouts":
+		var p ListPayoutsParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return c.ListPayouts(ctx, p)
+	case "get_payout":
+		return c.GetPayout(ctx, ids.PayoutID)
+	case "list_deliveries":
+		var p ListDeliveriesParams
+		if err := decode(&p); err != nil {
+			return nil, err
+		}
+		return c.ListDeliveries(ctx, p)
+	case "get_delivery":
+		return c.GetDelivery(ctx, ids.DeliveryID)
+	case "replay_delivery":
+		return c.ReplayDelivery(ctx, ids.DeliveryID)
+	case "send_test_event":
+		return c.SendTestEvent(ctx)
 	}
 	return nil, fmt.Errorf("unknown operation %q", op)
 }

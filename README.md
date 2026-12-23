@@ -57,10 +57,40 @@ if dedupe.Seen(env.DeliveryID) { // dedupe := bitmomo.NewDeliveryDedupeCache(0)
 	w.WriteHeader(http.StatusOK)  // already handled
 	return
 }
+if err := handleEvent(body); err != nil {
+	dedupe.Forget(env.DeliveryID) // or the retry is skipped as a duplicate
+	http.Error(w, "try again", http.StatusInternalServerError)
+	return
+}
+w.WriteHeader(http.StatusOK)
 ```
 
 Deliveries arrive at least once. Store processed delivery IDs durably if a
 duplicate would cause a second effect.
+
+## Recover missed events
+
+A failed delivery is sent again up to eight times over about 24 hours. To catch
+up after a longer outage, read the change feed from the cursor you saved:
+
+```go
+for {
+	page, err := client.ListPaymentChanges(ctx, bitmomo.ListPaymentChangesParams{Cursor: cursor, Limit: 100})
+	if err != nil {
+		return err // nothing was saved; the next run continues from the same cursor
+	}
+	// One transaction: apply every payment's current state and save page.NextCursor.
+	if err := applyChanges(ctx, page.Payments, page.NextCursor); err != nil {
+		return err
+	}
+	cursor = page.NextCursor
+	if !page.HasMore {
+		return nil
+	}
+}
+```
+
+`ListDeliveries` shows what did not arrive, and `ReplayDelivery` sends one again.
 
 ## Everything the client can do
 
@@ -70,16 +100,29 @@ duplicate would cause a second effect.
 | `GetPayment` | `GET /api/v1/gateway/payments/{id}` |
 | `GetPaymentStatus` | `GET /api/v1/payments/{id}/status` |
 | `ListPayments` | `GET /api/v1/gateway/payments` |
+| `ListPaymentChanges` | `GET /api/v1/gateway/payment-changes` |
+| `CancelPayment` | `POST /api/v1/gateway/payments/{id}/cancel` |
+| `RequestRefund` | `POST /api/v1/gateway/payments/{id}/refund-requests` |
+| `ListRefundRequests` | `GET /api/v1/gateway/payments/{id}/refund-requests` |
+| `GetRefundRequest` | `GET /api/v1/gateway/refund-requests/{id}` |
 | `RequestPayout` | `POST /api/v1/gateway/payouts` |
+| `ListPayouts` | `GET /api/v1/gateway/payouts` |
+| `GetPayout` | `GET /api/v1/gateway/payouts/{id}` |
 | `GetRates` | `GET /api/v1/rates` |
 | `GetBalances` | `GET /api/v1/gateway/balances` |
 | `GetWebhookConfig` | `GET /api/v1/gateway/webhooks/config` |
 | `UpdateWebhookConfig` | `PUT /api/v1/gateway/webhooks/config` |
 | `RotateWebhookSecret` | `POST /api/v1/gateway/webhooks/config/rotate` |
 | `DeleteWebhookConfig` | `DELETE /api/v1/gateway/webhooks/config` |
+| `ListDeliveries` | `GET /api/v1/gateway/webhooks/deliveries` |
+| `GetDelivery` | `GET /api/v1/gateway/webhooks/deliveries/{id}` |
+| `ReplayDelivery` | `POST /api/v1/gateway/webhooks/deliveries/{id}/replay` |
+| `SendTestEvent` | `POST /api/v1/gateway/webhooks/test` |
 | `CreatePaymentLink` | `POST /api/v1/gateway/payment-links` |
 | `ListPaymentLinks` | `GET /api/v1/gateway/payment-links` |
 | `GetPaymentLink` | `GET /api/v1/gateway/payment-links/{id}` |
+| `UpdatePaymentLink` | `PUT /api/v1/gateway/payment-links/{id}` |
+| `DeletePaymentLink` | `DELETE /api/v1/gateway/payment-links/{id}` |
 
 Each API key carries scopes. A key without the right scope gets an error with
 status 403.
@@ -94,7 +137,7 @@ cancellation) or the response broke the contract (`SCHEMA_ERROR`).
 - Reads retry automatically on 429 and 5xx, twice by default
   (`WithMaxRetries`), honouring `Retry-After` up to 60 seconds.
 - Writes are never retried for you. Retry with the same idempotency key;
-  `RequestPayout` refuses to send without one.
+  `RequestPayout` and `RequestRefund` refuse to send without one.
 - Redirects are refused, so your API key is never sent to another host.
 - The base URL must be an HTTPS origin (plain HTTP only for localhost).
 

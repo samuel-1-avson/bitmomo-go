@@ -285,8 +285,9 @@ func VerifyWebhookEvent(rawBody []byte, signature string, opts VerifyWebhookOpti
 }
 
 // DeliveryDedupeCache is an in-memory, concurrency-safe record of processed
-// delivery IDs. Use durable storage instead when processing a delivery twice
-// would cause a second effect.
+// delivery IDs. Seen records an ID before your work is done, so call Forget
+// when that work fails. Use durable storage instead when processing a delivery
+// twice would cause a second effect.
 type DeliveryDedupeCache struct {
 	mu   sync.Mutex
 	ttl  time.Duration
@@ -295,10 +296,10 @@ type DeliveryDedupeCache struct {
 }
 
 // NewDeliveryDedupeCache returns a cache whose entries expire after ttl
-// (0 means 24 hours, past the retry window).
+// (0 means 48 hours; retries go on for about 24).
 func NewDeliveryDedupeCache(ttl time.Duration) *DeliveryDedupeCache {
 	if ttl <= 0 {
-		ttl = 24 * time.Hour
+		ttl = 48 * time.Hour
 	}
 	return &DeliveryDedupeCache{ttl: ttl, seen: map[string]time.Time{}, now: time.Now}
 }
@@ -321,6 +322,14 @@ func (c *DeliveryDedupeCache) Seen(deliveryID string) bool {
 	}
 	c.seen[deliveryID] = now.Add(c.ttl)
 	return false
+}
+
+// Forget removes a recorded deliveryID. Call it when your work on a delivery
+// failed: otherwise Seen skips the retry as a duplicate and the event is lost.
+func (c *DeliveryDedupeCache) Forget(deliveryID string) {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	delete(c.seen, deliveryID)
 }
 
 // Len returns the number of recorded deliveries.
